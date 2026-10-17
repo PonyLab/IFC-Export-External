@@ -1,0 +1,14 @@
+﻿.vs/
+.vscode/
+*.user
+*.suo
+.venv*/
+*.rvt
+*.rfa
+*.ifc
+*.log
+**/jobs/
+**/obj/
+**/QueueChecks.exe
+**/dpi-*/
+**/*preview*/

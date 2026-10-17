@@ -1,0 +1,1 @@
+PASS: migration 1.0.3 + 1.0.4, legacy shortcut/registry cleanup, locked-file preflight, repeated install, same-path upgrade, repair, preservation of models, extraction, SHA256, custom installation path, addin registration, Revit path discovery, shortcut, packaged app DPI, removal, preservation of unrelated files. No user-profile registration performed.
