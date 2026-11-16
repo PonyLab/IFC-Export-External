@@ -14,6 +14,7 @@ function mock(options = {}) {
       getReleaseByTag: async () => { calls.push('get'); if (!options.release) throw Object.assign(new Error('Not found'), { status: 404 }); return { data: release }; },
       createRelease: async args => { assert.equal(args.draft, true); calls.push('create-draft'); return { data: release }; },
       listReleaseAssets: () => {},
+      deleteReleaseAsset: async () => { calls.push('delete-checksums'); },
       uploadReleaseAsset: async args => {
         calls.push(`upload:${args.name}`);
         return { data: { size: args.data.length, digest: `sha256:${crypto.createHash('sha256').update(args.data).digest('hex')}` } };
@@ -29,19 +30,22 @@ function mock(options = {}) {
 }
 
 async function assets() {
-  return Promise.all(['IFC Export Setup.exe', 'IFC Export Portable.zip', 'SHA256SUMS.txt'].map(async name => {
+  const result = await Promise.all(['IFC Export Setup.exe', 'IFC Export Portable.zip', 'SHA256SUMS.txt'].map(async name => {
     const data = await fs.readFile(`IFCBatch_Distribution/${version}/${name}`);
-    return { name, size: data.length, digest: `sha256:${crypto.createHash('sha256').update(data).digest('hex')}` };
+    return { name: name.replace(/ /g, '.'), size: data.length, digest: `sha256:${crypto.createHash('sha256').update(data).digest('hex')}` };
   }));
+  const checksums = Buffer.from(result.slice(0, 2).map(asset => `${asset.digest.slice(7).toUpperCase()}  ${asset.name}`).join('\n') + '\n');
+  result[2].size = checksums.length; result[2].digest = `sha256:${crypto.createHash('sha256').update(checksums).digest('hex')}`;
+  return result;
 }
 
 test('verifies real packages and uploads all assets before publishing', async () => {
   const state = mock(); await publish(state.args);
-  assert.deepEqual(state.calls, ['get', 'create-draft', 'upload:IFC Export Setup.exe', 'upload:IFC Export Portable.zip', 'upload:SHA256SUMS.txt', 'publish']);
+  assert.deepEqual(state.calls, ['get', 'create-draft', 'upload:IFC.Export.Setup.exe', 'upload:IFC.Export.Portable.zip', 'upload:SHA256SUMS.txt', 'publish']);
 });
 test('resumes an incomplete draft without re-uploading a verified asset', async () => {
   const state = mock({ release: { draft: true }, assets: (await assets()).slice(0, 1) }); await publish(state.args);
-  assert.deepEqual(state.calls, ['get', 'upload:IFC Export Portable.zip', 'upload:SHA256SUMS.txt', 'publish']);
+  assert.deepEqual(state.calls, ['get', 'upload:IFC.Export.Portable.zip', 'upload:SHA256SUMS.txt', 'publish']);
 });
 test('leaves an existing published version unchanged', async () => {
   const state = mock({ release: { draft: false }, assets: await assets() }); await publish(state.args);
@@ -52,6 +56,11 @@ test('rejects different existing assets instead of replacing a published binary'
   const state = mock({ release: { draft: false }, assets: previous });
   await assert.rejects(publish(state.args), /Existing release asset differs/);
   assert.deepEqual(state.calls, ['get']);
+});
+test('repairs checksum metadata without replacing published binaries', async () => {
+  const previous = await assets(); previous[2].digest = 'sha256:old-filenames'; previous[2].id = 123;
+  const state = mock({ release: { draft: false }, assets: previous }); await publish(state.args);
+  assert.deepEqual(state.calls, ['get', 'delete-checksums', 'upload:SHA256SUMS.txt', 'publish']);
 });
 test('rejects a mismatched tag before any API call', async () => {
   const state = mock({ ref: 'refs/tags/v0.0.0' }); await assert.rejects(publish(state.args), /Tag must match/);
