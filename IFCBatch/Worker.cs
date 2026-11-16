@@ -40,12 +40,13 @@ public class Worker : IExternalApplication {
    ProcessOne(((UIApplication)sender).Application,jobs[index++]);
   }finally{running=false;}
  }
- void Status(XElement job,int percent,string text,string state,DateTime started,double? elapsed,string detail) {
+ void Status(XElement job,int percent,string text,string state,DateTime started,double? elapsed,string detail,ElementProgress elements=null) {
   Journal.Write(dir,"worker",state=="error"?"ERROR":state=="cancelled"?"WARN":"INFO","model."+state,text,(int)job.Attribute("id"),(string)job.Attribute("source"),(string)job.Attribute("target"),elapsed??(DateTime.UtcNow-started).TotalSeconds,detail);
   string path=Path.Combine(dir,(string)job.Attribute("id")+".xml");
   var xml=new XElement("Status",new XAttribute("percent",percent),new XAttribute("text",text),
    new XAttribute("state",state),new XAttribute("started",started.ToString("o")),new XAttribute("detail",detail??""));
   if(elapsed.HasValue)xml.Add(new XAttribute("elapsed",elapsed.Value.ToString(CultureInfo.InvariantCulture)));
+  if(elements!=null)xml.Add(new XAttribute("processed",elements.Processed),new XAttribute("total",elements.Total),new XAttribute("caption",elements.Caption));
   string temp=path+".tmp";xml.Save(temp);
   if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
  }
@@ -99,7 +100,11 @@ public class Worker : IExternalApplication {
     using(var transaction=new Transaction(doc,"IFC Batch export")) {
      transaction.Start();
      try {
-      if(!doc.Export(tempDir,Path.GetFileName(target),options))throw new Exception("Revit сообщил об ошибке экспорта IFC.");
+      using(var bridge=new StatusProgressBridge(System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle,p=>Status(job,p.Percent,p.Label,"running",start,null,detail,p))){
+       if(!bridge.Attached)Journal.Write(dir,"worker","WARN","progress.unavailable","Не найдена строка состояния Revit; доступен только прогресс по этапам.");
+       if(!doc.Export(tempDir,Path.GetFileName(target),options))throw new Exception("Revit сообщил об ошибке экспорта IFC.");
+       if(!String.IsNullOrEmpty(bridge.LastError))Journal.Write(dir,"worker","WARN","progress.failed",bridge.LastError);
+      }
      }finally{if(transaction.GetStatus()==TransactionStatus.Started)transaction.RollBack();}
     }
     string exported=Path.Combine(tempDir,Path.GetFileName(target));
@@ -132,7 +137,7 @@ public class Worker : IExternalApplication {
   var asm=AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a=>a.GetName().Name=="Autodesk.IFC.Export.UI"||a.GetName().Name=="IFCExportUI");
   if(asm==null) {
    string root=Path.GetDirectoryName(typeof(Document).Assembly.Location);
-   string candidate=Directory.EnumerateFiles(root,"Autodesk.IFC.Export.UI.dll",SearchOption.AllDirectories).FirstOrDefault();
+   string candidate=new[]{"Autodesk.IFC.Export.UI.dll","IFCExportUI.dll"}.SelectMany(name=>Directory.EnumerateFiles(root,name,SearchOption.AllDirectories)).FirstOrDefault();
    if(candidate!=null)asm=Assembly.LoadFrom(candidate);
   }
   if(asm==null) {
@@ -152,22 +157,9 @@ public class Worker : IExternalApplication {
   object config=type.GetMethod("CreateDefaultConfiguration",BindingFlags.Public|BindingFlags.Static).Invoke(null,null);
   if(custom) {
    string json=File.ReadAllText(preset);
-   // Use the exporter's own JSON converter when present (same format as Revit UI).
+   // Select by converter base type: 2021–2024 use JavaScriptConverter, newer versions JsonConverter.
    var converterType=asm.GetType("BIM.IFC.Export.UI.IFCExportConfigurationConverter");
-   if(converterType!=null) {
-    var newton=AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a=>a.GetName().Name.Equals("Newtonsoft.Json",StringComparison.OrdinalIgnoreCase));
-    if(newton==null)newton=Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(typeof(Document).Assembly.Location),"Newtonsoft.Json.dll"));
-    var converterBase=newton.GetType("Newtonsoft.Json.JsonConverter");
-    var converters=Array.CreateInstance(converterBase,1);converters.SetValue(Activator.CreateInstance(converterType),0);
-    var deserialize=newton.GetType("Newtonsoft.Json.JsonConvert").GetMethod("DeserializeObject",new[]{typeof(string),typeof(Type),converterBase.MakeArrayType()});
-    config=deserialize.Invoke(null,new object[]{json,type,converters});
-   } else {
-    var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
-    var values=serializer.Deserialize<Dictionary<string,object>>(json);
-    var deserialize=type.GetMethod("DeserializeFromJson",new[]{typeof(IDictionary<string,object>),typeof(System.Web.Script.Serialization.JavaScriptSerializer)});
-    if(deserialize==null)throw new Exception("Эта версия экспортёра не поддерживает загрузку JSON-пресетов через известный API.");
-    deserialize.Invoke(config,new object[]{values,serializer});
-   }
+   config=PresetLoader.Read(type,converterType,json);
    if(config==null)throw new Exception("Пустой IFC-пресет.");
    var format=type.GetProperty("IFCFileType");
    if(format!=null && !String.Equals(Convert.ToString(format.GetValue(config,null)),"Ifc",StringComparison.OrdinalIgnoreCase))

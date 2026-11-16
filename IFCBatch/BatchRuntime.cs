@@ -13,10 +13,11 @@ public sealed class ExportJob {
  public ExportJob(int id,string source,string target){Id=id;Source=source;Target=target;}
 }
 public sealed class JobStatus {
+ public ElementProgress Elements;
  public string State,Text,Detail;public int Percent;public DateTime Started;public double? Elapsed;
  public bool Terminal {get{return State=="done"||State=="error"||State=="cancelled";}}
 }
-public sealed class BatchSession {
+public sealed class BatchSession : IDisposable {
  readonly List<ExportJob> jobs;readonly string executable,preset,arguments;readonly int batchSize;
  int next,batchNumber;DateTime closingAt;bool closing,stopRequested,emergency;DateTime sessionStarted;
  readonly Dictionary<int,string> logged=new Dictionary<int,string>();
@@ -61,6 +62,11 @@ public sealed class BatchSession {
   if(!closing)File.WriteAllText(Path.Combine(CurrentDirectory,"stop"),"stop");
   Message="Остановка после текущей модели";
  }
+ public void Detach(){
+  if(Complete)return;
+  RequestStop();SaveSummary();Journal.Write(Root,"session","WARN","session.detached","Окно IFC Export закрыто. Текущий файл завершится в Revit; следующие пакеты не запускаются.");
+ }
+ public void Dispose(){if(OwnedProcess!=null){OwnedProcess.Dispose();OwnedProcess=null;}}
  public void EmergencyStop(){
   if(Complete)return;
   ReadResults();Journal.Write(Root,"session","WARN","stop.emergency","Запрошено немедленное завершение собственного процесса Revit",detail:OwnedProcess==null?"Нет процесса":"PID="+OwnedProcess.Id);stopRequested=true;emergency=true;
@@ -74,7 +80,9 @@ public sealed class BatchSession {
    try{
     var x=XElement.Load(path);DateTime began;
     DateTime.TryParse((string)x.Attribute("started"),null,DateTimeStyles.RoundtripKind,out began);
-    Results[j.Id]=new JobStatus{State=(string)x.Attribute("state"),Text=(string)x.Attribute("text"),Detail=(string)x.Attribute("detail"),Percent=(int)x.Attribute("percent"),Started=began.ToUniversalTime(),Elapsed=(double?)x.Attribute("elapsed")};
+    long? processed=(long?)x.Attribute("processed"),total=(long?)x.Attribute("total");
+    var elements=processed.HasValue&&total.HasValue&&total>0&&processed>=0&&processed<=total?new ElementProgress{Processed=processed.Value,Total=total.Value,Caption=(string)x.Attribute("caption")}:null;
+    Results[j.Id]=new JobStatus{Elements=elements,State=(string)x.Attribute("state"),Text=(string)x.Attribute("text"),Detail=(string)x.Attribute("detail"),Percent=(int)x.Attribute("percent"),Started=began.ToUniversalTime(),Elapsed=(double?)x.Attribute("elapsed")};
     RecordStatus(j,Results[j.Id]);
    }catch(IOException){}catch(System.Xml.XmlException){}
   }

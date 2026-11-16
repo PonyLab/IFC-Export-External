@@ -15,6 +15,7 @@ class QueueChecks {
  [STAThread] static int Main(string[] args){
   if(args.Length>0&&args[0]=="--fake")return FakeWorker(args.Length>1?args[1]:"normal");
   if(args.Length>0&&args[0]=="--sleeper"){Thread.Sleep(30000);return 0;}
+  if(args.Length>1&&args[0]=="--status-helper")return FeatureChecks.StatusHelper(args[1]);
   try{using(var form=new Launcher()){
    var grid=(DataGridView)Field(form,"grid");var output=(TextBox)Field(form,"output");
    output.Text=@"C:\IFC-output";
@@ -74,7 +75,7 @@ class QueueChecks {
    Check(form.TopMost,"Pin checkbox enables topmost");pin.Checked=false;
    Check(!form.TopMost,"Pin checkbox disables topmost");
    grid.Rows.Clear();Check(grid.Rows.Count==0,"Queue cleared");
-  }LayoutChecks();RuntimeChecks();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+  }LayoutChecks();RuntimeChecks();FeatureChecks.Run();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
  }
 
  static int FakeWorker(string mode){
@@ -82,6 +83,10 @@ class QueueChecks {
   if(mode=="crash")return 7;
   if(mode=="hang"){Thread.Sleep(30000);return 0;}
   var jobs=XElement.Load(Path.Combine(dir,"job.xml")).Elements("Job").ToArray();
+  if(mode=="progress"){
+   var first=jobs[0];new XElement("Status",new XAttribute("percent",4),new XAttribute("text","200 / 5000"),new XAttribute("state","running"),new XAttribute("started",DateTime.UtcNow.ToString("o")),new XAttribute("processed",200),new XAttribute("total",5000),new XAttribute("caption","IFC Export: 200 of 5000")).Save(Path.Combine(dir,(string)first.Attribute("id")+".xml"));
+   while(!File.Exists(Path.Combine(dir,"stop")))Thread.Sleep(10);
+  }
   if(mode=="wait")while(!File.Exists(Path.Combine(dir,"stop")))Thread.Sleep(10);
   foreach(var job in jobs){
    bool cancel=File.Exists(Path.Combine(dir,"stop"));
@@ -119,6 +124,15 @@ class QueueChecks {
    Check(Convert.ToString(encoded["message"])=="Успех, \"модель\"\nвторая строка","Structured audit preserves Unicode, quotes and multiline text");
    var stop=new BatchSession(Path.Combine(root,"stop"),exe,"",jobs,1,"--fake wait");stop.Start();owned.Add(stop.OwnedProcess);stop.RequestStop();Pump(stop);
    Check(stop.Results.Values.All(v=>v.State=="cancelled")&&Directory.GetDirectories(stop.Root).Length==1,"Graceful stop never launches a following batch");
+   var detach=new BatchSession(Path.Combine(root,"detach"),exe,"",jobs,1,"--fake wait");detach.Start();
+   using(var detached=Process.GetProcessById(detach.OwnedProcess.Id)){
+    detach.Detach();Check(File.Exists(Path.Combine(detach.CurrentDirectory,"stop")),"closing during export writes stop-after-current-model marker");detach.Dispose();
+    Check(detached.WaitForExit(3000)&&Directory.GetDirectories(detach.Root).Length==1,"disposing closed launcher session does not launch more batches or wait in background");
+   }
+   var progress=new BatchSession(Path.Combine(root,"progress"),exe,"",jobs,1,"--fake progress");progress.Start();owned.Add(progress.OwnedProcess);
+   var progressWait=Stopwatch.StartNew();while(!progress.Results.ContainsKey(0)&&progressWait.Elapsed.TotalSeconds<5){progress.Tick();Thread.Sleep(10);}
+   Check(progress.Results.ContainsKey(0)&&progress.Results[0].Elements!=null&&progress.Results[0].Elements.Processed==200&&progress.Results[0].Elements.Total==5000&&progress.Results[0].Elements.Percent==4,"worker XML transports element counts and ratio into launcher session");
+   progress.RequestStop();Pump(progress);Check(progress.Results[0].Elements==null,"terminal status clears stale element counts");
    var crash=new BatchSession(Path.Combine(root,"crash"),exe,"",jobs,1,"--fake crash");crash.Start();owned.Add(crash.OwnedProcess);Pump(crash);
    Check(crash.Failed&&Directory.GetDirectories(crash.Root).Length==1,"Unexpected exit stops queue without automatic retry");
    var unrelated=Process.Start(new ProcessStartInfo(exe,"--sleeper"){UseShellExecute=false});owned.Add(unrelated);
@@ -160,7 +174,7 @@ class QueueChecks {
     form.Size=size;Application.DoEvents();NoOverlap(form);
     var footer=(Control)Field(form,"footer");int height=footer.Height;
     foreach(var name in new[]{"start","stop","emergency","logs"})Check(footer.ClientRectangle.Contains(((Control)Field(form,name)).Bounds),"Fixed footer contains "+name+" at "+size.Width+"x"+size.Height);
-    var viewport=(Panel)Field(form,"viewport");viewport.AutoScrollPosition=new System.Drawing.Point(0,10000);Application.DoEvents();
+    var viewport=(ThemeScrollPanel)Field(form,"viewport");viewport.ScrollTo(10000);Application.DoEvents();
     Check(footer.Height==height&&form.PointToClient(footer.PointToScreen(System.Drawing.Point.Empty)).Y+footer.Height<=form.ClientSize.Height,"Footer remains on screen while scrolling");
    }
    Invoke(form,"EnterExportMode");

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 namespace IFCBatch {
 internal class QueueGrid : DataGridView {
+ bool dropActive;public bool DropActive {get{return dropActive;}set{if(dropActive!=value){dropActive=value;Invalidate();}}}
  int grabbed=-1,target=-1;Point origin,mouse;PointF tile;bool moved;
  Timer animation=new Timer();int dragWidth;
  readonly Font emptyTitle=new Font("Segoe UI",13,FontStyle.Bold);
@@ -53,15 +54,16 @@ internal class QueueGrid : DataGridView {
  protected override void OnRowsRemoved(DataGridViewRowsRemovedEventArgs e){base.OnRowsRemoved(e);Invalidate();}
  protected override void OnPaint(PaintEventArgs e) {
   base.OnPaint(e);
-  using(var pen=new Pen(Color.FromArgb(227,228,234))) {
+  using(var pen=new Pen(AppTheme.Border)) {
    foreach(DataGridViewColumn column in Columns)if(column.Visible) {
     var r=GetColumnDisplayRectangle(column.Index,true);if(r.Width<=0)continue;
     e.Graphics.DrawLine(pen,r.Right-1,0,r.Right-1,Rows.Count==0?ColumnHeadersHeight:ClientSize.Height);
-    using(var brush=new SolidBrush(Color.FromArgb(166,168,179)))
+    using(var brush=new SolidBrush(AppTheme.Muted))
      for(int dot=0;dot<3;dot++){e.Graphics.FillEllipse(brush,r.Right-12,ColumnHeadersHeight/2-6+dot*4,2,2);e.Graphics.FillEllipse(brush,r.Right-8,ColumnHeadersHeight/2-6+dot*4,2,2);}
    }
   }
   if(Rows.Count==0)DrawEmptyState(e.Graphics);
+  if(dropActive){using(var pen=new Pen(AppTheme.Accent,2))e.Graphics.DrawRectangle(pen,1,1,Math.Max(0,ClientSize.Width-3),Math.Max(0,ClientSize.Height-3));}
   if(grabbed<0)return;
   var smooth=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
   var source=GetColumnDisplayRectangle(grabbed,true);
@@ -97,13 +99,13 @@ internal class QueueGrid : DataGridView {
    var tile=new Rectangle(body.X+(body.Width-width)/2,body.Y+(body.Height-height)/2,width,height);
    if(height>=D(100)) {
     g.SmoothingMode=SmoothingMode.AntiAlias;
-    using(var path=ModernButton.Round(tile,D(16)))using(var fill=new SolidBrush(Color.FromArgb(248,248,250)))g.FillPath(fill,path);
+    using(var path=ModernButton.Round(tile,D(16)))using(var fill=new SolidBrush(AppTheme.Input))g.FillPath(fill,path);
     var heading=new Rectangle(tile.X+D(12),tile.Y+D(25),tile.Width-D(24),D(30));
-    TextRenderer.DrawText(g,"Добавьте RVT-файлы",emptyTitle,heading,Color.FromArgb(65,66,75),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping);
+    TextRenderer.DrawText(g,"Добавьте RVT-файлы",emptyTitle,heading,AppTheme.Text,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping);
     var help=new Rectangle(tile.X+D(12),tile.Y+D(62),tile.Width-D(24),D(24));
-    TextRenderer.DrawText(g,"Кнопками «Добавить папку» или «Добавить файлы»",Font,help,Color.FromArgb(130,131,142),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping);
+    TextRenderer.DrawText(g,"Перетащите RVT сюда или добавьте кнопками",Font,help,AppTheme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping);
    } else {
-    TextRenderer.DrawText(g,"Нет RVT-файлов в очереди",Font,tile,Color.FromArgb(130,131,142),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping);
+    TextRenderer.DrawText(g,"Нет RVT-файлов в очереди",Font,tile,AppTheme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping);
    }
   } finally {g.Restore(state);}
  }

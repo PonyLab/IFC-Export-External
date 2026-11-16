@@ -21,7 +21,7 @@ internal static class Upgrade {
   if(!seen.Contains(id==Package.Id?Package.Exe:"IFC Batch.exe"))throw new Exception("Повреждён состав установленного приложения.");
   return xml;
  }
- static bool Allowed(string relative){return new[]{Package.Exe,Package.Exe+".config","IFC Batch.exe","IFC Batch.exe.config","README.txt",@"bin\2021\IFCBatch.Worker.dll",@"bin\2024\IFCBatch.Worker.dll"}.Contains(relative,StringComparer.OrdinalIgnoreCase);}
+ static bool Allowed(string relative){return new[]{Package.Exe,Package.Exe+".config","IFC Batch.exe","IFC Batch.exe.config","README.txt"}.Concat(IFCBatch.RevitDiscovery.SupportedYears.Select(y=>@"bin\"+y+@"\IFCBatch.Worker.dll")).Contains(relative,StringComparer.OrdinalIgnoreCase);}
  public static List<Installation> Find(RegistryKey hive,string registryRoot){
   var list=new List<Installation>();using(var parent=hive.OpenSubKey(registryRoot))if(parent!=null)foreach(string name in parent.GetSubKeyNames().Where(KnownId))using(var key=parent.OpenSubKey(name)){
    string path=Convert.ToString(key.GetValue("InstallLocation",""));if(String.IsNullOrWhiteSpace(path)||!Path.IsPathRooted(path))throw new Exception("Неверный путь предыдущей установки: "+name);

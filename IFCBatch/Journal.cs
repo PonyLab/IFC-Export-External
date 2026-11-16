@@ -3,7 +3,11 @@ using System.IO;
 using System.Text;
 using System.Diagnostics;
 using System.Collections.Generic;
+#if NET8
+using System.Text.Json;
+#else
 using System.Web.Script.Serialization;
+#endif
 using System.Globalization;
 namespace IFCBatch {
 public static class Journal {
@@ -12,7 +16,11 @@ public static class Journal {
   try{
    Directory.CreateDirectory(dir);DateTime utc=DateTime.UtcNow;
    var data=new Dictionary<string,object>{{"utc",utc.ToString("o")},{"local",new DateTimeOffset(utc).ToOffset(TimeSpan.FromHours(8)).ToString("o")},{"pid",Process.GetCurrentProcess().Id},{"level",level},{"event",kind},{"row",row},{"source",source},{"target",target},{"seconds",seconds},{"message",message},{"detail",detail}};
+#if NET8
+   string line=JsonSerializer.Serialize(data);
+#else
    string line=new JavaScriptSerializer().Serialize(data);
+#endif
    File.AppendAllText(Path.Combine(dir,stream+".jsonl"),line+Environment.NewLine,Encoding.UTF8);
    string text=new DateTimeOffset(utc).ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss.fff zzz")+" ["+level+"] "+kind+(row.HasValue?" [строка "+row.Value+"]":"")+" — "+message;
    if(source!=null)text+=Environment.NewLine+"  RVT: "+source;

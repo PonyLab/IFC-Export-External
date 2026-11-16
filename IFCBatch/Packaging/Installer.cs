@@ -14,11 +14,11 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 [assembly:TargetFramework(".NETFramework,Version=v4.8")]
 [assembly:AssemblyTitle("IFC Export Setup")]
-[assembly:AssemblyVersion("1.0.5.0")]
-[assembly:AssemblyFileVersion("1.0.5.0")]
+[assembly:AssemblyVersion("1.0.17.0")]
+[assembly:AssemblyFileVersion("1.0.17.0")]
 namespace IFCBatchSetup {
 internal static class Package {
- public const string Version="1.0.5",Id="IFCExport",Exe="IFC Export.exe",Marker="package.xml";
+ public const string Version="1.0.17",Id="IFCExport",Exe="IFC Export.exe",Marker="package.xml";
  public static string SelectedDir;
  public static string InstallDir {get{if(!String.IsNullOrEmpty(SelectedDir))return SelectedDir;using(var key=Registry.CurrentUser.OpenSubKey(RegistryPath)){if(key!=null){string path=Convert.ToString(key.GetValue("InstallLocation",""));if(!String.IsNullOrWhiteSpace(path))return Path.GetFullPath(path);}}return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","IFC Export");}}
  public static string ValidateDestination(string path){
@@ -136,9 +136,9 @@ internal static class Package {
   Extract(payload);CopyFiles(payload,app);Validate(app);
   if(ValidateDestination(app)!=Path.GetFullPath(app))throw new Exception("Custom installation path failed.");
   bool rejected=false;try{ValidateDestination(Path.GetPathRoot(app));}catch{rejected=true;}if(!rejected)throw new Exception("Root installation allowed.");
-  string addinRoot=Within(root,"addins");RegisterAddins(app,new[]{"2021","2024","2025"},addinRoot);
-  foreach(string year in new[]{"2021","2024"}){string registered=XDocument.Load(Path.Combine(addinRoot,year,"IFCBatch.addin")).Descendants("Assembly").Single().Value;if(!String.Equals(registered,Path.Combine(app,"bin",year,"IFCBatch.Worker.dll"),StringComparison.OrdinalIgnoreCase))throw new Exception("Wrong addin path.");}
-  if(Directory.Exists(Path.Combine(addinRoot,"2025")))throw new Exception("Unsupported addin registered.");
+  string addinRoot=Within(root,"addins");RegisterAddins(app,IFCBatch.RevitDiscovery.SupportedYears.Concat(new[]{"2019","2027"}),addinRoot);
+  foreach(string year in IFCBatch.RevitDiscovery.SupportedYears){string registered=XDocument.Load(Path.Combine(addinRoot,year,"IFCBatch.addin")).Descendants("Assembly").Single().Value;if(!String.Equals(registered,Path.Combine(app,"bin",year,"IFCBatch.Worker.dll"),StringComparison.OrdinalIgnoreCase))throw new Exception("Wrong addin path: "+year);}
+  if(Directory.Exists(Path.Combine(addinRoot,"2019"))||Directory.Exists(Path.Combine(addinRoot,"2027")))throw new Exception("Unsupported addin registered.");
   var found=new SortedDictionary<string,string>();IFCBatch.RevitDiscovery.Add(found,"2024",Path.Combine(app,Exe));if(found.Count!=0)throw new Exception("Invalid Revit executable accepted.");
   string fake=Within(root,"custom-Revit");Directory.CreateDirectory(fake);File.WriteAllText(Path.Combine(fake,"Revit.exe"),"test");IFCBatch.RevitDiscovery.Add(found,"2024",fake);if(found.Count!=1)throw new Exception("Custom Revit path not found.");
   Shortcut(shortcut,Path.Combine(app,Exe),false);
@@ -151,7 +151,7 @@ internal static class Package {
   RemoveFiles(app);
   if(File.Exists(Path.Combine(app,Exe))||!File.Exists(Path.Combine(app,"user-file.txt"))||!File.Exists(sentinel))throw new Exception("Неверное удаление файлов.");
   UpgradeChecks.Run(root,payload);
-  File.WriteAllText(Within(root,"result.txt"),"PASS: migration 1.0.3 + 1.0.4, legacy shortcut/registry cleanup, locked-file preflight, repeated install, same-path upgrade, repair, preservation of models, extraction, SHA256, custom installation path, addin registration, Revit path discovery, shortcut, packaged app DPI, removal, preservation of unrelated files. No user-profile registration performed.");
+  File.WriteAllText(Within(root,"result.txt"),"PASS: migration 1.0.3 + 1.0.4 + 1.0.5, modules and addin registration for Revit 2020–2026, rejection of unsupported worker paths, legacy shortcut/registry cleanup, locked-file preflight, repeated install, same-path upgrade, repair, preservation of models, extraction, SHA256, custom installation path, Revit path discovery, shortcut, packaged app DPI, removal, preservation of unrelated files. No user-profile registration performed.");
  }
 }
 internal sealed class SetupWindow : Form {

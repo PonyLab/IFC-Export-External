@@ -6,6 +6,8 @@ using System.Xml.Linq;
 using Microsoft.Win32;
 namespace IFCBatch {
 public static class RevitDiscovery {
+ public static readonly string[] SupportedYears=Enumerable.Range(2020,7).Select(y=>y.ToString()).ToArray();
+ public static string[] AvailableWorkers(string root){return SupportedYears.Where(y=>Directory.Exists(Path.Combine(root,"bin",y))&&Directory.GetFiles(Path.Combine(root,"bin",y),"IFCBatch.Worker.dll",SearchOption.AllDirectories).Length>0).ToArray();}
  public static void Add(IDictionary<string,string> found,string year,string folder){
   int number;if(!Int32.TryParse(year,out number)||number<2015||number>2099||String.IsNullOrWhiteSpace(folder))return;
   try{string path=Path.GetFullPath(folder.Trim().Trim('"'));if(!path.EndsWith("Revit.exe",StringComparison.OrdinalIgnoreCase))path=Path.Combine(path,"Revit.exe");if(File.Exists(path))found[year]=path;}catch(ArgumentException){}catch(NotSupportedException){}catch(PathTooLongException){}

@@ -2,13 +2,14 @@
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $version=(Get-Item -LiteralPath (Join-Path $AppRoot 'IFC Export.exe')).VersionInfo.ProductVersion
-if($version -ne '1.0.5'){throw 'Этот установщик предназначен для стабильной 1.0.5.'}
+if($version -ne '1.0.17'){throw 'Этот установщик предназначен для стабильной 1.0.17.'}
 if(!$OutputRoot){$OutputRoot=Join-Path (Split-Path $AppRoot -Parent) ('IFCBatch_Distribution\'+$version)}
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
 $stage=Join-Path $env:TEMP ('IFCBatch-distribution-'+[Guid]::NewGuid().ToString('N'))
 $payload=Join-Path $stage 'payload'
 New-Item -ItemType Directory -Path $payload | Out-Null
-$files=@('IFC Export.exe','IFC Export.exe.config','bin\2021\IFCBatch.Worker.dll','bin\2024\IFCBatch.Worker.dll')
+$files=@('IFC Export.exe','IFC Export.exe.config')+@(2020..2026 | ForEach-Object {"bin\$_\IFCBatch.Worker.dll"})
+foreach($relative in $files){if(!(Test-Path -LiteralPath (Join-Path $AppRoot $relative))){throw "Неполный комплект Revit 2020–2026: отсутствует $relative. Сначала выполните Build.ps1 без -LauncherOnly."}}
 foreach($relative in $files){
  $target=Join-Path $payload $relative
  New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
@@ -40,7 +41,7 @@ $test=Join-Path $stage 'installer-test'
 $p=Start-Process -FilePath $setup -ArgumentList '--self-test',('"{0}"' -f $test) -WindowStyle Hidden -PassThru
 if(!$p.WaitForExit(30000)){throw ('Проверка установщика не завершилась, PID='+$p.Id)}
 if($p.ExitCode -ne 0){throw ('Проверка установщика не прошла: '+$test+'\failure.txt')}
-Get-Content -LiteralPath (Join-Path $test 'result.txt') | Write-Output
+Get-Content -LiteralPath (Join-Path $test 'result.txt') -Encoding UTF8 | Write-Output
 $portable=Join-Path $OutputRoot 'IFC Export'
 if(Test-Path -LiteralPath $portable){throw 'Папка готового portable уже существует. Для пересборки укажите другой OutputRoot.'}
 Copy-Item -LiteralPath $payload -Destination $portable -Recurse

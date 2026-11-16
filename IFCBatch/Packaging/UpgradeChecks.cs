@@ -30,6 +30,18 @@ internal static class UpgradeChecks {
    File.WriteAllText(Path.Combine(dest,"keep.ifc"),"keep");File.WriteAllText(Path.Combine(dest,Package.Exe),"corrupted");Package.CopyFiles(payload,dest);Package.Validate(dest);Check(File.Exists(Path.Combine(dest,"keep.ifc")),"repair preserves outputs");
    Package.CopyFiles(payload,dest);Package.Validate(dest);
    string same=Package.Within(root,"same-path");Legacy(payload,same,"1.0.4");Package.CopyFiles(payload,same);Check(!File.Exists(Path.Combine(same,"IFC Batch.exe")),"same-path upgrade removes obsolete EXE");Package.Validate(same);
+   string stable=Package.Within(root,"stable-1.0.5");Package.CopyFiles(payload,stable);
+   var oldManifest=XElement.Load(Path.Combine(stable,Package.Marker));oldManifest.SetAttributeValue("version","1.0.5");
+   foreach(var file in oldManifest.Elements("File").Where(f=>((string)f.Attribute("path")).StartsWith(@"bin\",StringComparison.OrdinalIgnoreCase)&&!new[]{@"bin\2021\IFCBatch.Worker.dll",@"bin\2024\IFCBatch.Worker.dll"}.Contains((string)f.Attribute("path"))).ToArray()){
+    File.Delete(Package.Within(stable,(string)file.Attribute("path")));file.Remove();
+   }
+   oldManifest.Save(Path.Combine(stable,Package.Marker));Upgrade.Read(stable);
+   File.WriteAllText(Path.Combine(stable,"keep.rvt"),"preserve");Package.CopyFiles(payload,stable);Package.Validate(stable);
+   Package.RegisterAddins(stable,IFCBatch.RevitDiscovery.SupportedYears,addins);
+   foreach(string year in IFCBatch.RevitDiscovery.SupportedYears){Check(File.Exists(Path.Combine(stable,"bin",year,"IFCBatch.Worker.dll")),"1.0.5 upgrade adds module "+year);Check(XDocument.Load(Path.Combine(addins,year,"IFCBatch.addin")).Descendants("Assembly").Single().Value==Path.Combine(stable,"bin",year,"IFCBatch.Worker.dll"),"upgrade registers module "+year);}
+   Check(File.ReadAllText(Path.Combine(stable,"keep.rvt"))=="preserve","1.0.5 upgrade preserves models");
+   var trusted=XElement.Load(Path.Combine(stable,Package.Marker));var tampered=new XElement(trusted);tampered.Add(new XElement("File",new XAttribute("path",@"bin\2027\IFCBatch.Worker.dll")));tampered.Save(Path.Combine(stable,Package.Marker));
+   bool unknownRejected=false;try{Upgrade.Read(stable);}catch{unknownRejected=true;}finally{trusted.Save(Path.Combine(stable,Package.Marker));}Check(unknownRejected,"unknown worker paths rejected");
    string unrelated=Package.Within(root,"unrelated");Directory.CreateDirectory(unrelated);File.WriteAllText(Path.Combine(unrelated,Package.Exe),"unrelated");bool rejected=false;try{Package.CopyFiles(payload,unrelated);}catch{rejected=true;}Check(rejected&&File.ReadAllText(Path.Combine(unrelated,Package.Exe))=="unrelated","unowned folder protected");
   }finally{Registry.CurrentUser.DeleteSubKeyTree(registry,false);}
  }

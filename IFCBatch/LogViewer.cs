@@ -5,8 +5,8 @@ using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
 namespace IFCBatch {
-internal sealed class LogViewer : Form {
- readonly string root;ComboBox files=new ComboBox();TextBox content=new TextBox();Label info=new Label();
+internal sealed class LogViewer : ThemedWindow {
+ readonly string root;ComboBox files=new ThemeComboBox();TextBox content=new TextBox();Label info=new Label();
  public LogViewer(string path){
   SuspendLayout();AutoScaleMode=AutoScaleMode.None;
   root=path;Text="Журнал выгрузки";Size=new Size(1040,720);MinimumSize=new Size(600,380);StartPosition=FormStartPosition.CenterParent;
@@ -16,14 +16,15 @@ internal sealed class LogViewer : Form {
   var toolbar=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1};toolbar.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,110));toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,150));
   files.Dock=DockStyle.Fill;files.DropDownStyle=ComboBoxStyle.DropDownList;files.SelectedIndexChanged+=(s,e)=>Read();
-  var refresh=new Button{Text="Обновить",Dock=DockStyle.Fill};refresh.Click+=(s,e)=>RefreshFiles();
-  var folder=new Button{Text="Открыть папку",Dock=DockStyle.Fill};folder.Click+=(s,e)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(root){UseShellExecute=true});}catch(Exception ex){info.Text=ex.Message;}};
+  var refresh=new ModernButton{Text="Обновить",Dock=DockStyle.Fill};refresh.Click+=(s,e)=>RefreshFiles();
+  var folder=new ModernButton{Text="Открыть папку",Dock=DockStyle.Fill};folder.Click+=(s,e)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(root){UseShellExecute=true});}catch(Exception ex){info.Text=ex.Message;}};
   toolbar.Controls.Add(files,0,0);toolbar.Controls.Add(refresh,1,0);toolbar.Controls.Add(folder,2,0);layout.Controls.Add(toolbar,0,0);
   info.Dock=DockStyle.Fill;info.AutoEllipsis=true;layout.Controls.Add(info,0,1);
   content.Dock=DockStyle.Fill;content.Multiline=true;content.ReadOnly=true;content.WordWrap=false;content.ScrollBars=ScrollBars.Both;content.Font=new Font("Consolas",10);
-  layout.Controls.Add(content,0,2);Controls.Add(layout);RefreshFiles();
+  layout.Controls.Add(content,0,2);Controls.Add(layout);RefreshFiles();AppTheme.Apply(this);
   AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);PerformAutoScale();ResumeLayout(false);
  }
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);AppTheme.Apply(this);}
  void RefreshFiles(){
   string selected=files.SelectedItem as string;files.Items.Clear();
   if(!Directory.Exists(root)){info.Text="Журнал ещё не создан";return;}
